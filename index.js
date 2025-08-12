@@ -4,9 +4,34 @@ const jwt = require('jsonwebtoken');
 const app = express();
 const PORT = 3000;
 
-// Middleware
+// Middleware to parse JSON
 app.use(express.json());
 
+// ================= Request & Response Logger Middleware =================
+app.use((req, res, next) => {
+  const start = Date.now();
+
+  // Store original send method to capture response body
+  const oldSend = res.send;
+  res.send = function (data) {
+    console.log(`📤 Response Body:`, data.toString());
+    return oldSend.apply(res, arguments);
+  };
+
+  console.log(`📥 ${req.method} ${req.originalUrl}`);
+  console.log('📄 Headers:', JSON.stringify(req.headers, null, 2));
+  if (Object.keys(req.body).length) {
+    console.log('📦 Request Body:', JSON.stringify(req.body, null, 2));
+  }
+
+  res.on('finish', () => {
+    const duration = Date.now() - start;
+    console.log(`✅ Status: ${res.statusCode} | ⏱️ ${duration}ms`);
+    console.log('----------------------------------------');
+  });
+
+  next();
+});
 
 // ================= JWT Middleware =================
 const verifyJWT = (req, res, next) => {
@@ -32,26 +57,24 @@ app.get('/webhook', (req, res) => {
   if (mode && token) {
     if (mode === 'subscribe' && token === VERIFY_TOKEN) {
       console.log('✅ Webhook verified successfully!');
-      res.status(200).send(challenge);
+      return res.status(200).send(challenge);
     } else {
-      res.sendStatus(403);
+      return res.sendStatus(403);
     }
   }
 });
 
 // Webhook event receiver (POST)
 app.post('/webhook', (req, res) => {
-  const body = req.body;
-  console.log("🚀 ~ body:", body)
+  console.log("🚀 Webhook Received Body:", JSON.stringify(req.body, null, 2));
 
-  if (body.object) {
-    console.log('📩 Webhook Event:', JSON.stringify(body, null, 2));
-    res.status(200).send('EVENT_RECEIVED');
+  if (req.body.object) {
+    console.log('📩 Webhook Event:', JSON.stringify(req.body, null, 2));
+    return res.status(200).send('EVENT_RECEIVED');
   } else {
-    res.sendStatus(404);
+    return res.sendStatus(404);
   }
 });
-
 
 // ================= Default Route =================
 app.get('/', (req, res) => {
